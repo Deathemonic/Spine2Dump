@@ -26,7 +26,7 @@ Checks: >
   -readability-uppercase-literal-suffix
 
 WarningsAsErrors: ''
-HeaderFilterRegex: '.*[\\/]src[\\/].*'
+HeaderFilterRegex: '.*[\\/](src|includes)[\\/].*'
 FormatStyle: file
 
 CheckOptions:

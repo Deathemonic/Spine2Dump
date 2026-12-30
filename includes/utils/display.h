@@ -1,5 +1,5 @@
-#ifndef SPINE2DUMP_DISPLAY_H
-#define SPINE2DUMP_DISPLAY_H
+#ifndef SPINE2DUMP_UTILS_DISPLAY_H
+#define SPINE2DUMP_UTILS_DISPLAY_H
 
 typedef struct DisplayTable DisplayTable;
 typedef struct DisplayTree DisplayTree;

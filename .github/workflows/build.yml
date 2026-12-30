@@ -149,7 +149,7 @@ jobs:
           docker run --rm -v "$PWD/verify:/app:ro" ubuntu:24.04 bash -lc '
             export DEBIAN_FRONTEND=noninteractive &&
             apt-get update -qq &&
-            apt-get install -y --no-install-recommends binutils libegl1 libgl1 libglx-mesa0 libgl1-mesa-dri >/dev/null &&
+            apt-get install -y --no-install-recommends binutils libomp5 libegl1 libgl1 libglx-mesa0 libgl1-mesa-dri >/dev/null &&
             readelf -d /app/${{ matrix.config.binary }} | grep NEEDED || true &&
             /app/${{ matrix.config.binary }} --help
           '

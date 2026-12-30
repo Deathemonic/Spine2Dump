@@ -6,7 +6,7 @@ package("spine_runtime", {
 		local prefixfile = "spine_prefix_" .. tag .. ".h"
 		os.cd(path.join("spine-c", "spine-c"))
 
-		local prefix = import("prefix", { rootdir = path.join(os.projectdir(), "xmake") })
+		local prefix = import("prefix", { rootdir = path.join(os.projectdir(), "xmake", "scripts") })
 		io.writefile(
 			prefixfile,
 			prefix("sp" .. version:gsub("%.", ""), table.join(os.files("src/spine/*.c"), os.files("include/spine/*.h")))
@@ -28,6 +28,24 @@ package("spine_runtime", {
 		}, "\n")
 
 		io.writefile("xmake.lua", xmake_lua)
+		import("package.tools.xmake").install(package)
+	end,
+})
+
+-- 4.3 exposes a C API over spine-cpp with its own spine_ symbol namespace.
+package("spine43", {
+	urls = { "https://github.com/EsotericSoftware/spine-runtimes.git", { includes = { "spine-c", "spine-cpp" } } },
+	install = function(package)
+		io.writefile("xmake.lua", [[
+target("spine43", {
+	kind = "static",
+	languages = "cxx17",
+	warnings = "none",
+	files = {"spine-c/src/**.cpp", "spine-cpp/src/spine/*.cpp"},
+	includedirs = {"spine-c/include", "spine-c/src", "spine-cpp/include"},
+	headerfiles = {"(spine-c/include/*.h)", "(spine-c/src/**.h)"},
+})
+]])
 		import("package.tools.xmake").install(package)
 	end,
 })

@@ -1,5 +1,5 @@
-#ifndef SPINE2DUMP_TERMCOLOR_H
-#define SPINE2DUMP_TERMCOLOR_H
+#ifndef SPINE2DUMP_UTILS_TERMCOLOR_H
+#define SPINE2DUMP_UTILS_TERMCOLOR_H
 
 const char* termcolor_for_log_tag(const char* tag);
 const char* termcolor_reset(void);

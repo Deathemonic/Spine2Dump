@@ -1,7 +1,7 @@
 # Spine2Dump
 Turn jumbled **Spine2D** rips into their correct sprites.
 
-Supports Spine `3.5`, `3.6`, `3.7`, `3.8`, `4.0`, `4.1`, and `4.2`.
+Supports Spine `3.5`, `3.6`, `3.7`, `3.8`, `4.0`, `4.1`, `4.2`, and `4.3`.
 
 <div>
   <img src=".github/resources/explain_sprite.png" width="1024" alt="preview">
@@ -58,11 +58,11 @@ spine2dump dump ./assets -o ./output --stills
 
 ### `spine2dump --help`
 
-| Command             | Description                                                      |
-|---------------------|-----------------------------------------------------------------|
+| Command             | Description                                                                             |
+|---------------------|-----------------------------------------------------------------------------------------|
 | `inspect`           | Scan + validate atlas pages, print skeleton info, animations, and expression candidates |
-| `dump`              | Dump animation frames, or one still per expression (`--stills`) |
-| `--help`            | Print help                                                      |
+| `dump`              | Dump animation frames, or one still per expression (`--stills`)                         |
+| `--help`            | Print help                                                                              |
 
 ---
 
@@ -97,6 +97,9 @@ The animation/time options (`--animation`, `--start`, `--end`, `--fps`, `--trim-
 
 ## Building
 
+> [!IMPORTANT]
+> Starting with Spine 4.3, `spine-c` wraps `spine-cpp`. Building Spine2Dump with 4.3 support requires a compiler that supports C++17 or later.
+
 1. Install [xmake](https://xmake.io) and [Clang](https://clang.llvm.org)
 2. Clone this repository
 ```sh
@@ -118,7 +121,7 @@ xmake f --static=y
 # Disable in-process FFmpeg media export
 xmake f --ffmpeg=n
 # Enable GPL FFmpeg codecs (e.g. x264)
-xmake f --gpl=y         
+xmake f --gpl=y
 ```
 
 ### Contributing
