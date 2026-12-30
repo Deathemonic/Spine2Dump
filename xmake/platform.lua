@@ -10,20 +10,35 @@ elseif is_plat("macosx") then
 	target("spine2dump", {
 		frameworks = "OpenGL",
 		rpathdirs = "@executable_path",
+		ldflags = { "-Wl,-headerpad_max_install_names", { force = true } },
+		after_install = function(target)
+			import("bundle", { rootdir = path.join(os.projectdir(), "xmake", "scripts") })(target)
+		end,
 	})
 else
 	target("spine2dump", {
-		syslinks = { "EGL", "GL" },
+		syslinks = { "EGL", "GL", "pthread", "dl", "m" },
 		rpathdirs = "$ORIGIN",
 	})
 
-	if has_config("static") then
-		target("spine2dump", { ldflags = { "-static-libgcc", { force = true } } })
+	if is_plat("linux") and (is_mode("release") or has_config("static")) then
+		target("spine2dump", {
+			ldflags = { "-static-libgcc", { force = true } },
+			after_install = function(target)
+				local libs = os.iorunv("ldd", { target:targetfile() })
+				local name, source = libs:match("(libomp%.so[%d%.]*)%s+=>%s+(/%S+)")
+				assert(source and os.isfile(source), "Cannot resolve the OpenMP runtime")
+				os.cp(source, path.join(target:bindir(), name))
+			end,
+		})
 	end
 end
 
 target("spine2dump", {
 	on_config = function(target)
+		local compiler, name = target:tool("cc")
+		target:set("toolset.ld", name .. "@" .. compiler)
+
 		if not has_config("static") then
 			return
 		end

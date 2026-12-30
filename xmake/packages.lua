@@ -3,6 +3,10 @@ if is_plat("windows", "mingw", "msys") then
 	includes("packages/libuv.lua")
 end
 
+if is_mode("release") then
+	add_requireconfs("*", "**.zlib", "**.x264", { system = false, configs = { shared = false } })
+end
+
 add_requires("argtable3", "libfort v0.4.2", "zf_log master")
 add_requires("libspng 0.7.4", "libuv 1.52.1")
 
