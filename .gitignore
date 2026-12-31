@@ -3,6 +3,10 @@ build-*/
 out/
 dist/
 
+.xmake/
+.ci/
+compile_commands.json
+
 *.exe
 *.obj
 *.o
@@ -11,5 +15,3 @@ dist/
 .cache/
 .vscode/
 .idea/
-
-samples/

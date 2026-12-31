@@ -1,6 +1,7 @@
-#include "display.h"
+#include "utils/display.h"
 
 #include <stdarg.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,18 +25,6 @@ struct DisplayTree {
     size_t cap;
 };
 
-static char* dup_str(const char* s) {
-    if (s == NULL) {
-        return NULL;
-    }
-    size_t len = strlen(s) + 1;
-    char* copy = malloc(len);
-    if (copy != NULL) {
-        memcpy(copy, s, len);
-    }
-    return copy;
-}
-
 static DisplayTable* table_new(const char* title) {
     DisplayTable* wrapper = calloc(1, sizeof(*wrapper));
     if (wrapper == NULL) {
@@ -47,7 +36,7 @@ static DisplayTable* table_new(const char* title) {
         return NULL;
     }
     ft_set_border_style(wrapper->table, FT_SOLID_STYLE);
-    wrapper->title = dup_str(title);
+    wrapper->title = title ? strdup(title) : NULL;
     return wrapper;
 }
 
@@ -122,15 +111,13 @@ void display_kv_rowf(DisplayTable* kv, const char* key, const char* fmt, ...) {
     char value[512];
     va_list ap;
     va_start(ap, fmt);
-#if defined(__clang__)
-    #pragma clang diagnostic push
-    #pragma clang diagnostic ignored "-Wformat-nonliteral"
-#endif
-    vsnprintf(value, sizeof(value), fmt, ap);
-#if defined(__clang__)
-    #pragma clang diagnostic pop
-#endif
+
+    int written = vsnprintf(value, sizeof(value), fmt, ap);
     va_end(ap);
+    if (written < 0) {
+        return;
+    }
+
     display_kv_row(kv, key, value);
 }
 
@@ -143,7 +130,7 @@ DisplayTree* display_tree_create(const char* root) {
     if (tree == NULL) {
         return NULL;
     }
-    tree->root = dup_str(root);
+    tree->root = root ? strdup(root) : NULL;
     return tree;
 }
 
@@ -152,6 +139,10 @@ void display_tree_add(DisplayTree* tree, int depth, const char* text) {
         return;
     }
     if (tree->count == tree->cap) {
+        if (tree->cap > SIZE_MAX / sizeof(*tree->nodes) / 2) {
+            return;
+        }
+
         size_t new_cap = tree->cap == 0 ? 16 : tree->cap * 2;
         struct DisplayTreeNode* grown = realloc(tree->nodes, new_cap * sizeof(*grown));
         if (grown == NULL) {
@@ -161,7 +152,7 @@ void display_tree_add(DisplayTree* tree, int depth, const char* text) {
         tree->cap = new_cap;
     }
     tree->nodes[tree->count].depth = depth;
-    tree->nodes[tree->count].text = dup_str(text);
+    tree->nodes[tree->count].text = text ? strdup(text) : NULL;
     tree->count++;
 }
 

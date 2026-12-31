@@ -17,6 +17,14 @@ on:
         type: boolean
         default: false
 
+env:
+  XMAKE_VERSION: "3.1.1"
+  XMAKE_GLOBALDIR: ${{ github.workspace }}/.ci/global
+  XMAKE_PKG_INSTALLDIR: ${{ github.workspace }}/.ci/packages
+  XMAKE_PKG_CACHEDIR: ${{ github.workspace }}/.ci/downloads
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+
 jobs:
   build:
     name: Build for ${{ matrix.config.name }}
@@ -25,137 +33,157 @@ jobs:
       fail-fast: false
       matrix:
         config:
-          - { name: linux-x86_64, os: ubuntu-latest, binary: spine2dump, libc: glibc }
-          - { name: linux-x86_64-musl, os: ubuntu-latest, binary: spine2dump, libc: musl }
+          - { name: linux-x86_64, os: ubuntu-24.04, binary: spine2dump, libc: glibc }
+          - { name: linux-x86_64-musl, os: ubuntu-24.04, binary: spine2dump, libc: musl }
           - { name: windows-x86_64, os: windows-latest, binary: spine2dump.exe }
-          - { name: macos-x86_64, os: macos-latest, binary: spine2dump }
+          - { name: macos-x86_64, os: macos-15-intel, binary: spine2dump }
           - { name: macos-aarch64, os: macos-latest, binary: spine2dump }
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Install dependencies (macOS)
-        if: runner.os == 'macOS'
-        run: brew install ninja llvm nasm
+      - name: Setup xmake (Unix)
+        if: runner.os != 'Windows' && matrix.config.libc != 'musl'
+        run: |
+          case "$(uname -s)-$(uname -m)" in
+            Linux-x86_64) platform=linux.x86_64 ;;
+            Darwin-x86_64) platform=macos.x86_64 ;;
+            Darwin-arm64) platform=macos.arm64 ;;
+            *) echo "Unsupported xmake host" >&2; exit 1 ;;
+          esac
+          mkdir -p "${RUNNER_TEMP}/xmake-bin"
+          curl --fail --location --retry 3 \
+            "https://github.com/xmake-io/xmake/releases/download/v${XMAKE_VERSION}/xmake-bundle-v${XMAKE_VERSION}.${platform}" \
+            -o "${RUNNER_TEMP}/xmake-bin/xmake"
+          chmod +x "${RUNNER_TEMP}/xmake-bin/xmake"
+          echo "${RUNNER_TEMP}/xmake-bin" >> "$GITHUB_PATH"
+          "${RUNNER_TEMP}/xmake-bin/xmake" --version
+
+      - name: Setup xmake (Windows)
+        if: runner.os == 'Windows'
+        uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: ${{ env.XMAKE_VERSION }}
+
+      - name: Cache xmake dependencies
+        uses: actions/cache@v6
+        with:
+          path: .ci/packages
+          key: xmake-deps-v1-${{ matrix.config.name }}-${{ env.XMAKE_VERSION }}-${{ hashFiles('xmake.lua', 'xmake/**/*.lua') }}
 
       - name: Setup MSYS2 (Windows)
         if: runner.os == 'Windows'
         uses: msys2/setup-msys2@v2
         with:
           msystem: CLANG64
+          path-type: inherit
           update: true
           install: >-
             git
             make
             nasm
-            mingw-w64-clang-x86_64-cmake
             mingw-w64-clang-x86_64-clang
-            mingw-w64-clang-x86_64-ninja
             mingw-w64-clang-x86_64-llvm-openmp
             mingw-w64-clang-x86_64-pkgconf
             mingw-w64-clang-x86_64-x264
 
-      - name: Build (Linux musl)
-        if: runner.os == 'Linux' && matrix.config.libc == 'musl'
+      - name: Install dependencies (Linux glibc)
+        if: runner.os == 'Linux' && matrix.config.libc == 'glibc'
         run: |
-          docker run --rm -v "$PWD:/work" -w /work alpine:3.20 sh -lc '
-            apk add --no-cache \
-              bash \
-              build-base \
-              clang \
-              cmake \
-              git \
-              make \
-              mesa-dev \
-              nasm \
-              ninja \
-              perl \
-              python3 \
-              zlib-dev \
-              zlib-static &&
-            cmake -S . -B build -G Ninja \
-              -DCMAKE_BUILD_TYPE=Release \
-              -DCMAKE_C_COMPILER=clang \
-              -DFFMPEG_PROVIDER=external &&
-            cmake --build build --config Release
-          '
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1-mesa-dev libgl1-mesa-dev libomp-dev
 
       - name: Build (Linux glibc)
         if: runner.os == 'Linux' && matrix.config.libc == 'glibc'
         run: |
-          docker run --rm -v "$PWD:/work" -w /work ubuntu:24.04 bash -lc '
-            export DEBIAN_FRONTEND=noninteractive &&
-            apt-get update &&
-            apt-get install -y --no-install-recommends \
-              build-essential \
-              ca-certificates \
+          xmake f -y -m release --toolchain=clang --ffmpeg=y --gpl=y
+          xmake -y -j$(nproc)
+          xmake install -o dist spine2dump
+
+      - name: Build (Linux musl)
+        if: runner.os == 'Linux' && matrix.config.libc == 'musl'
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work -e XMAKE_ROOT=y \
+            -e XMAKE_GLOBALDIR=/work/.ci/global \
+            -e XMAKE_PKG_INSTALLDIR=/work/.ci/packages \
+            -e XMAKE_PKG_CACHEDIR=/work/.ci/downloads alpine:edge sh -lc '
+            apk add --no-cache \
+              build-base \
               clang \
               cmake \
+              curl \
               git \
-              libegl1-mesa-dev \
-              libgl1-mesa-dev \
-              make \
+              mesa-dev \
               nasm \
               ninja-build \
+              openmp-dev \
+              p7zip \
               perl \
-              python3 \
-              zlib1g-dev &&
-            cmake -S . -B build -G Ninja \
-              -DCMAKE_BUILD_TYPE=Release \
-              -DCMAKE_C_COMPILER=clang \
-              -DFFMPEG_PROVIDER=external &&
-            cmake --build build --config Release
+              unzip \
+              xmake \
+              zlib-dev \
+              zlib-static &&
+            export PATH="/usr/lib/ninja-build/bin:$PATH" &&
+            xmake f -y -m release --toolchain=clang --static=y --ffmpeg=y --gpl=y &&
+            xmake -y -j$(nproc) &&
+            xmake install -o dist spine2dump
           '
-
-      - name: Configure (Windows)
-        if: runner.os == 'Windows'
-        shell: msys2 {0}
-        run: |
-          cmake -S . -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DSTATIC=ON \
-            -DFFMPEG_PROVIDER=external \
-            -DENABLE_GPL_CODECS=ON
-
-      - name: Configure (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          LLVM_PREFIX="$(brew --prefix llvm)"
-          cmake -S . -B build -G Ninja \
-            -DCMAKE_C_COMPILER="${LLVM_PREFIX}/bin/clang" \
-            -DCMAKE_BUILD_TYPE=Release
 
       - name: Build (Windows)
         if: runner.os == 'Windows'
         shell: msys2 {0}
-        run: cmake --build build --config Release
+        run: |
+          xmake f -y -m release --toolchain=clang --static=y --ffmpeg=y --gpl=y
+          xmake -y -j$(nproc)
+          xmake install -o dist spine2dump
 
-      - name: Build
+      - name: Install OpenMP (macOS Intel)
+        if: runner.os == 'macOS' && runner.arch == 'X64'
+        working-directory: ${{ runner.temp }}
+        run: |
+          prefix="$XMAKE_PKG_INSTALLDIR/libomp-18.1.8"
+          if [[ ! -f "$prefix/lib/libomp.dylib" ]]; then
+            for project in cmake openmp; do
+              curl -fsSL --retry 3 -o "$project.tar.xz" \
+                "https://github.com/llvm/llvm-project/releases/download/llvmorg-18.1.8/$project-18.1.8.src.tar.xz"
+            done
+            shasum -a 256 -c <<'EOF'
+          59badef592dd34893cd319d42b323aaa990b452d05c7180ff20f23ab1b41e837  cmake.tar.xz
+          60ed57245e73894e4a2a89b15889f367bd906abfe6d3f92e1718223d4b496150  openmp.tar.xz
+          EOF
+            for project in cmake openmp; do
+              mkdir "$project"
+              tar -xf "$project.tar.xz" -C "$project" --strip-components 1
+            done
+            cmake -S openmp -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_NAME_DIR="$prefix/lib" \
+              -DOPENMP_ENABLE_LIBOMPTARGET=OFF -DOPENMP_ENABLE_OMPT_TOOLS=OFF
+            cmake --build build --target install
+          fi
+          echo "CPATH=$prefix/include" >> "$GITHUB_ENV"
+          echo "LIBRARY_PATH=$prefix/lib" >> "$GITHUB_ENV"
+
+      - name: Build (macOS)
         if: runner.os == 'macOS'
-        run: cmake --build build --config Release
+        run: |
+          if [[ "$RUNNER_ARCH" == X64 ]]; then
+            brew install nasm
+            LLVM_PREFIX="$(brew --prefix llvm@18)"
+          else
+            brew install llvm nasm
+            LLVM_PREFIX="$(brew --prefix llvm)"
+          fi
+          export PATH="${LLVM_PREFIX}/bin:${PATH}"
+          xmake f -y -m release --toolchain=clang --cc="${LLVM_PREFIX}/bin/clang" --cxx="${LLVM_PREFIX}/bin/clang++" --ffmpeg=y --gpl=y
+          xmake -y -j$(sysctl -n hw.ncpu)
+          xmake install -o dist spine2dump
 
-      - name: Upload Artifact (Linux)
-        if: runner.os == 'Linux'
-        uses: actions/upload-artifact@v4
-        with:
-          name: spine2dump-${{ matrix.config.name }}
-          path: build/${{ matrix.config.binary }}
-
-      - name: Install Artifact (Windows)
-        if: runner.os == 'Windows'
-        shell: msys2 {0}
-        run: cmake --install build --prefix dist --component Runtime
-
-      - name: Install Artifact (macOS)
-        if: runner.os == 'macOS'
-        run: cmake --install build --prefix dist --component Runtime
-
-      - name: Upload Artifact (Windows/macOS)
-        if: runner.os != 'Linux'
-        uses: actions/upload-artifact@v4
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v7
         with:
           name: spine2dump-${{ matrix.config.name }}
           path: dist/bin/*
+          if-no-files-found: error
 
   verify:
     name: Verify ${{ matrix.config.name }}
@@ -165,10 +193,10 @@ jobs:
       fail-fast: false
       matrix:
         config:
-          - { name: linux-x86_64, os: ubuntu-latest, binary: spine2dump, libc: glibc }
-          - { name: linux-x86_64-musl, os: ubuntu-latest, binary: spine2dump, libc: musl }
+          - { name: linux-x86_64, os: ubuntu-24.04, binary: spine2dump, libc: glibc }
+          - { name: linux-x86_64-musl, os: ubuntu-24.04, binary: spine2dump, libc: musl }
           - { name: windows-x86_64, os: windows-latest, binary: spine2dump.exe }
-          - { name: macos-x86_64, os: macos-latest, binary: spine2dump }
+          - { name: macos-x86_64, os: macos-15-intel, binary: spine2dump }
           - { name: macos-aarch64, os: macos-latest, binary: spine2dump }
     steps:
       - name: Skip Verify
@@ -177,7 +205,7 @@ jobs:
 
       - name: Download Artifact
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.verify }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: spine2dump-${{ matrix.config.name }}
           path: verify
@@ -190,9 +218,7 @@ jobs:
             export DEBIAN_FRONTEND=noninteractive &&
             apt-get update -qq &&
             apt-get install -y --no-install-recommends binutils libegl1 libgl1 libglx-mesa0 libgl1-mesa-dri >/dev/null &&
-            echo "== Dynamic dependencies ==" &&
             readelf -d /app/${{ matrix.config.binary }} | grep NEEDED || true &&
-            echo "== Run ==" &&
             /app/${{ matrix.config.binary }} --help
           '
 
@@ -202,9 +228,7 @@ jobs:
           chmod +x verify/${{ matrix.config.binary }}
           docker run --rm -v "$PWD/verify:/app:ro" alpine:3.20 sh -lc '
             apk add --no-cache binutils mesa-egl mesa-gl mesa-dri-gallium libc6-compat >/dev/null &&
-            echo "== Dynamic dependencies ==" &&
             readelf -d /app/${{ matrix.config.binary }} | grep NEEDED || true &&
-            echo "== Run ==" &&
             /app/${{ matrix.config.binary }} --help
           '
 
@@ -213,24 +237,18 @@ jobs:
         shell: bash
         run: |
           ls -l verify
-          echo "== Dynamic dependencies =="
           if command -v objdump >/dev/null; then
             objdump -p verify/${{ matrix.config.binary }} | grep "DLL Name" || true
           elif command -v llvm-objdump >/dev/null; then
             llvm-objdump -p verify/${{ matrix.config.binary }} | grep "DLL Name" || true
-          else
-            echo "No PE dependency dumper found."
           fi
-          echo "== Run =="
           ./verify/${{ matrix.config.binary }} --help
 
       - name: Verify (macOS)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.verify && runner.os == 'macOS' }}
         run: |
           chmod +x verify/${{ matrix.config.binary }}
-          echo "== Dynamic dependencies =="
           otool -L verify/${{ matrix.config.binary }}
-          echo "== Run =="
           ./verify/${{ matrix.config.binary }} --help
 
   deploy:
@@ -244,7 +262,7 @@ jobs:
     steps:
       - name: Checkout
         if: inputs.tag != ''
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Create tag
         if: inputs.tag != ''
@@ -253,7 +271,7 @@ jobs:
           git push origin ${{ inputs.tag }}
 
       - name: Download Artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: ./artifacts
 
@@ -268,7 +286,7 @@ jobs:
           done
 
       - name: Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
           files: artifacts/*.zip

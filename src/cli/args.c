@@ -1,6 +1,8 @@
-#include "args.h"
+#include "cli/args.h"
 
-#include "common.h"
+#include <string.h>
+
+#include "shared/constants.h"
 
 RootArgs cli_root_args(void) {
     RootArgs args = {
@@ -11,19 +13,21 @@ RootArgs cli_root_args(void) {
         .end = arg_end(1),
     };
     void* table[] = {args.help, args.command, args.inspect, args.dump, args.end};
-    COPY_ARRAY(args.table, table);
+    static_assert(sizeof(args.table) == sizeof(table));
+    memcpy(args.table, table, sizeof(table));
     return args;
 }
 
-OneDirArgs cli_one_dir_args(void) {
-    OneDirArgs args = {
+InspectArgs cli_inspect_args(void) {
+    InspectArgs args = {
         .help = arg_lit0("h", "help", "display this help and exit"),
         .verbose = arg_lit0("v", "verbose", "enable debug logs"),
-        .input = arg_file1(NULL, NULL, "<asset-dir>", "asset directory"),
+        .input = arg_file1(NULL, NULL, "<asset-dir>", "search recursively for skeletons"),
         .end = arg_end(8),
     };
     void* table[] = {args.help, args.verbose, args.input, args.end};
-    COPY_ARRAY(args.table, table);
+    static_assert(sizeof(args.table) == sizeof(table));
+    memcpy(args.table, table, sizeof(table));
     return args;
 }
 
@@ -31,8 +35,8 @@ DumpArgs cli_dump_args(void) {
     DumpArgs args = {
         .help = arg_lit0("h", "help", "display this help and exit"),
         .verbose = arg_lit0("v", "verbose", "enable debug logs"),
-        .input = arg_file1(NULL, NULL, "<asset-dir>", "asset directory"),
-        .output = arg_file1("o", "output", "<output-dir>", "output directory"),
+        .input = arg_file1(NULL, NULL, "<asset-dir>", "search recursively for skeletons"),
+        .output = arg_file1("o", "output", "<output-dir>", "output root (one folder per skeleton)"),
         .stills = arg_lit0(
             NULL, "stills",
             "render one still per expression attachment instead of animation frames"),
@@ -66,6 +70,7 @@ DumpArgs cli_dump_args(void) {
         args.width,     args.height,  args.scale,           args.trim,      args.trim_padding,
         args.crop,      args.hide,    args.alpha_threshold, args.trim_mode, args.compression,
         args.format,    args.codec,   args.software,        args.end};
-    COPY_ARRAY(args.table, table);
+    static_assert(sizeof(args.table) == sizeof(table));
+    memcpy(args.table, table, sizeof(table));
     return args;
 }

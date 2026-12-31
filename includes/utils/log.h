@@ -1,5 +1,5 @@
-#ifndef SPINE2DUMP_LOG_H
-#define SPINE2DUMP_LOG_H
+#ifndef SPINE2DUMP_UTILS_LOG_H
+#define SPINE2DUMP_UTILS_LOG_H
 
 #include <zf_log/zf_log.h>
 

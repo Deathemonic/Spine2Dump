@@ -1,4 +1,4 @@
-#include "log.h"
+#include "utils/log.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -6,7 +6,7 @@
 
 #include <zf_log/zf_log.h>
 
-#include "termcolor.h"
+#include "utils/termcolor.h"
 
 static const char* log_level_tag(const zf_log_message* msg) {
     if (msg->lvl == ZF_LOG_INFO && msg->tag != NULL && strcmp(msg->tag, "SUCCESS") == 0) {

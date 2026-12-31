@@ -3,8 +3,6 @@
 
 #include <argtable3.h>
 
-#include "render_options.h"
-
 typedef struct {
     struct arg_lit* help;
     struct arg_rem* command;
@@ -20,7 +18,7 @@ typedef struct {
     struct arg_file* input;
     struct arg_end* end;
     void* table[4];
-} OneDirArgs;
+} InspectArgs;
 
 typedef struct {
     struct arg_lit* help;
@@ -51,7 +49,7 @@ typedef struct {
 } DumpArgs;
 
 RootArgs cli_root_args(void);
-OneDirArgs cli_one_dir_args(void);
+InspectArgs cli_inspect_args(void);
 DumpArgs cli_dump_args(void);
 
 #endif
