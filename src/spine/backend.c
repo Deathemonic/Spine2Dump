@@ -20,7 +20,7 @@ static const SpineBackend* const backends[] = {
     &sp40_backend, &sp41_backend, &sp42_backend, &sp43_backend,
 };
 
-static const SpineBackend* select_backend(const char* path);
+static const SpineBackend* select_backend(SpineFiles* files);
 static void log_assets(const char* input_dir,
                        const AssetBundle* bundle,
                        const AtlasPageStats* stats);
@@ -37,7 +37,7 @@ static int process_assets(const char* input, const DumpOptions* options) {
     }
 
     if (!bundle.skel_files.count || !bundle.atlas_files.count) {
-        ZF_LOGE("Input must contain at least one .skel and one .atlas file.");
+        ZF_LOGE("Input must contain at least one skeleton (.skel or .json) and one .atlas file.");
         goto cleanup;
     }
 
@@ -50,8 +50,8 @@ static int process_assets(const char* input, const DumpOptions* options) {
 
     for (size_t i = 0; i < bundle.skel_files.count; i++) {
         const char* skeleton = bundle.skel_files.items[i];
-        SpineFiles files = {skeleton, assets_atlas(&bundle, skeleton)};
-        const SpineBackend* backend = select_backend(skeleton);
+        SpineFiles files = {.skeleton = skeleton, .atlas = assets_atlas(&bundle, skeleton)};
+        const SpineBackend* backend = select_backend(&files);
         if (!files.atlas || !backend) {
             result = -1;
             continue;
@@ -70,7 +70,7 @@ static int process_assets(const char* input, const DumpOptions* options) {
             result = -1;
             continue;
         }
-        output[strlen(output) - strlen(".skel")] = '\0';
+        output[assets_stem_length(output)] = '\0';
         DumpOptions job = *options;
         job.output_dir = output;
         if (backend->dump(&files, &job) != 0) {
@@ -92,12 +92,13 @@ int spine_dump(const DumpOptions* options) {
     return process_assets(options->input_dir, options);
 }
 
-static const SpineBackend* select_backend(const char* path) {
+static const SpineBackend* select_backend(SpineFiles* files) {
     SpineVersion version;
-    if (version_read(path, &version) != 0) {
-        ZF_LOGE("Could not detect Spine version from %s", path);
+    if (version_read(files->skeleton, &version) != 0) {
+        ZF_LOGE("Could not detect Spine version from %s", files->skeleton);
         return nullptr;
     }
+    files->json = version.json;
 
     for (size_t i = 0; i < ARRAY_LEN(backends); i++) {
         const SpineBackend* backend = backends[i];
@@ -116,7 +117,7 @@ static const SpineBackend* select_backend(const char* path) {
 static void log_assets(const char* input_dir,
                        const AssetBundle* bundle,
                        const AtlasPageStats* stats) {
-    ZF_LOGD("Found %zu .skel, %zu .atlas, %zu .png files under %s", bundle->skel_files.count,
+    ZF_LOGD("Found %zu skeleton, %zu .atlas, %zu .png files under %s", bundle->skel_files.count,
             bundle->atlas_files.count, bundle->png_files.count, input_dir);
     ZF_LOGD("Atlas pages: %zu referenced, %zu found, %zu missing", stats->referenced, stats->found,
             stats->missing);

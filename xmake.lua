@@ -1,5 +1,5 @@
 set_project("Spine2Dump")
-set_version("1.2.0")
+set_version("1.3.0")
 set_xmakever("2.9.0")
 set_toolchains("clang")
 if get_config("cc") then

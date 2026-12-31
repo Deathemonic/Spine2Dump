@@ -11,7 +11,7 @@ Supports Spine `3.5`, `3.6`, `3.7`, `3.8`, `4.0`, `4.1`, `4.2`, and `4.3`.
 ## Usage
 
 ```shell
-# Input should always be a directory containing .skel, .atlas, and .png
+# Input directory needs a skeleton, an .atlas file and its .png pages.
 
 # Inspect spine, list and validate the assets, print skeleton info, animations, and expression candidates
 spine2dump inspect ./assets

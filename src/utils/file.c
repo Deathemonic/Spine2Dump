@@ -3,6 +3,7 @@
 #include <limits.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <uv.h>
 
@@ -39,7 +40,7 @@ int file_read_all(const char* path, void** data, size_t* size) {
         goto fail;
     }
 
-    buffer = malloc(length ? (size_t)length : 1);
+    buffer = malloc((size_t)length + 1);
     if (!buffer) {
         goto fail;
     }
@@ -62,6 +63,7 @@ int file_read_all(const char* path, void** data, size_t* size) {
         return -1;
     }
 
+    buffer[total] = '\0';
     *data = buffer;
     *size = total;
     return 0;
@@ -70,6 +72,16 @@ fail:
     close_file(fd);
     free(buffer);
     return -1;
+}
+
+const char* file_skip_utf8_bom(const char* text, size_t* size) {
+    static const char bom[] = "\xEF\xBB\xBF";
+    if (*size >= sizeof(bom) - 1 && !memcmp(text, bom, sizeof(bom) - 1)) {
+        *size -= sizeof(bom) - 1;
+        return text + sizeof(bom) - 1;
+    }
+
+    return text;
 }
 
 int file_write_all(const char* path, const void* data, size_t size) {

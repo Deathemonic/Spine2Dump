@@ -3,7 +3,7 @@ target("spine2dump", {
 	rules = "spine.compiler",
 	files = "$(projectdir)/src/**.c",
 	includedirs = "$(projectdir)/includes",
-	packages = { "argtable3", "libfort", "libspng", "libuv", "sokol", "zf_log" },
+	packages = { "argtable3", "libfort", "libspng", "libuv", "sokol", "yyjson", "zf_log" },
 })
 
 if has_config("ffmpeg") then

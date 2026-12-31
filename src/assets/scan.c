@@ -8,7 +8,11 @@
 #include <uv.h>
 #include <zf_log/zf_log.h>
 
+#include "assets/version.h"
 #include "utils/path.h"
+
+static const char SKELETON_BINARY_EXTENSION[] = ".skel";
+static const char SKELETON_JSON_EXTENSION[] = ".json";
 
 static int string_list_push(StringList* list, const char* value) {
     if (list->count == list->capacity) {
@@ -50,12 +54,25 @@ static void string_list_free(StringList* list) {
 
 static int scan_dir(const char* root, AssetBundle* bundle);
 
+static bool is_json_skeleton(const char* path) {
+    SpineVersion version;
+    return version_read(path, &version) == 0 && version.json;
+}
+
 static int scan_entry(const char* child, bool is_dir, AssetBundle* bundle) {
     if (is_dir) {
         return scan_dir(child, bundle);
     }
 
-    if (path_has_suffix(child, ".skel")) {
+    if (path_has_suffix(child, SKELETON_BINARY_EXTENSION)) {
+        return string_list_push(&bundle->skel_files, child);
+    }
+
+    if (path_has_suffix(child, SKELETON_JSON_EXTENSION)) {
+        if (!is_json_skeleton(child)) {
+            ZF_LOGD("Skipping JSON without a Spine skeleton header: %s", child);
+            return 0;
+        }
         return string_list_push(&bundle->skel_files, child);
     }
 
@@ -137,7 +154,7 @@ const char* assets_atlas(const AssetBundle* bundle, const char* skeleton) {
     const StringList* atlases = &bundle->atlas_files;
 
     size_t dir = (size_t)(path_basename(skeleton) - skeleton);
-    size_t stem = strlen(skeleton) - strlen(".skel");
+    size_t stem = assets_stem_length(skeleton);
     size_t nearby = 0;
 
     const char* candidate = nullptr;
@@ -172,7 +189,7 @@ const char* assets_atlas(const AssetBundle* bundle, const char* skeleton) {
 
 const char* assets_relative(const StringList* skeletons, const char* skeleton, const char* root) {
     const char* name = path_basename(skeleton);
-    size_t length = strlen(name) - strlen(".skel");
+    size_t length = assets_stem_length(name);
 
     if (!length || (length <= 2 && strspn(name, ".") >= length)) {
         return nullptr;
@@ -184,7 +201,8 @@ const char* assets_relative(const StringList* skeletons, const char* skeleton, c
         const char* other = skeletons->items[i];
         const char* base = path_basename(other);
 
-        if (other == skeleton || strlen(base) != strlen(name) || strncmp(base, name, length)) {
+        if (other == skeleton || assets_stem_length(base) != length ||
+            strncmp(base, name, length)) {
             continue;
         }
 
@@ -212,7 +230,54 @@ void assets_free(AssetBundle* bundle) {
     string_list_free(&bundle->png_files);
 }
 
+size_t assets_stem_length(const char* skeleton) {
+    const char* extension = strrchr(path_basename(skeleton), '.');
+    return extension ? (size_t)(extension - skeleton) : strlen(skeleton);
+}
+
+static bool has_binary_sibling(const StringList* skeletons, const char* skeleton) {
+    size_t stem = assets_stem_length(skeleton);
+
+    for (size_t i = 0; i < skeletons->count; i++) {
+        const char* other = skeletons->items[i];
+
+        if (other && path_has_suffix(other, SKELETON_BINARY_EXTENSION) &&
+            assets_stem_length(other) == stem && !strncmp(other, skeleton, stem)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// Exports often ship both formats side by side; keep the binary one.
+static void drop_shadowed_json(StringList* skeletons) {
+    for (size_t i = 0; i < skeletons->count; i++) {
+        char* skeleton = skeletons->items[i];
+
+        if (path_has_suffix(skeleton, SKELETON_JSON_EXTENSION) &&
+            has_binary_sibling(skeletons, skeleton)) {
+            ZF_LOGD("Preferring %s over %s", SKELETON_BINARY_EXTENSION, skeleton);
+            free(skeleton);
+            skeletons->items[i] = nullptr;
+        }
+    }
+
+    size_t kept = 0;
+    for (size_t i = 0; i < skeletons->count; i++) {
+        if (skeletons->items[i]) {
+            skeletons->items[kept++] = skeletons->items[i];
+        }
+    }
+    skeletons->count = kept;
+}
+
 int assets_scan(const char* input_dir, AssetBundle* bundle) {
     *bundle = (AssetBundle){};
-    return scan_dir(input_dir, bundle);
+    if (scan_dir(input_dir, bundle) != 0) {
+        return -1;
+    }
+
+    drop_shadowed_json(&bundle->skel_files);
+    return 0;
 }
