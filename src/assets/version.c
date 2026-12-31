@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <zf_log/zf_log.h>
+#include <yyjson.h>
 
 #include "utils/file.h"
 
@@ -87,16 +87,41 @@ static int parse_version(SpineVersion* result) {
     return 0;
 }
 
-int version_read(const char* path, SpineVersion* version) {
-    void* contents = nullptr;
-    size_t size;
-    if (file_read_all(path, &contents, &size) != 0 || size == 0) {
-        ZF_LOGE("Could not open skeleton: %s", path);
-        free(contents);
+static int read_json_version(const char* text, size_t size, SpineVersion* version) {
+    yyjson_doc* doc = yyjson_read(text, size, 0);
+    if (!doc) {
         return -1;
     }
 
-    const unsigned char* data = contents;
+    yyjson_val* root = yyjson_doc_get_root(doc);
+    yyjson_val* spine = yyjson_obj_get(yyjson_obj_get(root, "skeleton"), "spine");
+    yyjson_val* bones = yyjson_obj_get(root, "bones");
+    const char* value = yyjson_get_str(spine);
+    size_t length = yyjson_get_len(spine);
+    int result = -1;
+    if (!value || length >= sizeof(version->text) || strlen(value) != length ||
+        !yyjson_arr_size(bones)) {
+        goto cleanup;
+    }
+
+    size_t index, count;
+    yyjson_val* bone;
+    yyjson_arr_foreach(bones, index, count, bone) {
+        const char* name = yyjson_get_str(yyjson_obj_get(bone, "name"));
+        if (!name || !*name) {
+            goto cleanup;
+        }
+    }
+
+    memcpy(version->text, value, length + 1);
+    result = parse_version(version);
+
+cleanup:
+    yyjson_doc_free(doc);
+    return result;
+}
+
+static int read_binary_version(const unsigned char* data, size_t size, SpineVersion* version) {
     DataInput input = {.cursor = data, .end = data + size};
 
     // Older - Use a string hash.
@@ -114,7 +139,25 @@ int version_read(const char* path, SpineVersion* version) {
         }
     }
 
-    free(contents);
+    return result;
+}
 
+int version_read(const char* path, SpineVersion* version) {
+    void* contents = nullptr;
+    size_t size;
+    if (file_read_all(path, &contents, &size) != 0) {
+        return -1;
+    }
+
+    *version = (SpineVersion){};
+    size_t text_size = size;
+    const char* text = file_skip_utf8_bom(contents, &text_size);
+    int result = read_json_version(text, text_size, version);
+    version->json = result == 0;
+    if (!version->json) {
+        result = read_binary_version(contents, size, version);
+    }
+
+    free(contents);
     return result;
 }

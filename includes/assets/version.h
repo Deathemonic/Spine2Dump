@@ -5,6 +5,7 @@ typedef struct {
     char text[32];
     int major;
     int minor;
+    bool json;
 } SpineVersion;
 
 int version_read(const char* path, SpineVersion* version);

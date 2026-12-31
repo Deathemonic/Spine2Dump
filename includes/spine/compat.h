@@ -23,6 +23,7 @@ typedef spine_skin_wrapper SpineSkin;
 typedef spine_attachment_wrapper SpineAttachment;
 typedef spine_atlas_wrapper SpineAtlas;
 typedef spine_skeleton_binary_wrapper SpineSkeletonBinary;
+typedef spine_skeleton_json_wrapper SpineSkeletonJson;
 
     #define SKELETON_CREATE spine_skeleton_create
     #define SKELETON_DISPOSE spine_skeleton_dispose
@@ -33,6 +34,11 @@ typedef spine_skeleton_binary_wrapper SpineSkeletonBinary;
     #define SKELETON_BINARY_CREATE spine_skeleton_binary_create
     #define SKELETON_BINARY_DISPOSE spine_skeleton_binary_dispose
     #define SKELETON_BINARY_READ_SKELETON_DATA_FILE spine_skeleton_binary_read_skeleton_data_file
+    #define SKELETON_BINARY_ERROR spine_skeleton_binary_get_error
+    #define SKELETON_JSON_CREATE spine_skeleton_json_create
+    #define SKELETON_JSON_DISPOSE spine_skeleton_json_dispose
+    #define SKELETON_JSON_READ_SKELETON_DATA spine_skeleton_json_read_skeleton_data
+    #define SKELETON_JSON_ERROR spine_skeleton_json_get_error
     #define ATLAS_DISPOSE spine_atlas_dispose
 
     #define ANIMATION_COUNT(d)                                                                     \
@@ -60,6 +66,7 @@ typedef spine_skeleton_binary_wrapper SpineSkeletonBinary;
     #include <spine/Skeleton.h>
     #include <spine/SkeletonBinary.h>
     #include <spine/SkeletonData.h>
+    #include <spine/SkeletonJson.h>
     #include <spine/Skin.h>
     #include <spine/Slot.h>
 
@@ -70,6 +77,7 @@ typedef spSkin SpineSkin;
 typedef spAttachment SpineAttachment;
 typedef spAtlas SpineAtlas;
 typedef spSkeletonBinary SpineSkeletonBinary;
+typedef spSkeletonJson SpineSkeletonJson;
 
     #define SKELETON_CREATE spSkeleton_create
     #define SKELETON_DISPOSE spSkeleton_dispose
@@ -80,6 +88,11 @@ typedef spSkeletonBinary SpineSkeletonBinary;
     #define SKELETON_BINARY_CREATE spSkeletonBinary_create
     #define SKELETON_BINARY_DISPOSE spSkeletonBinary_dispose
     #define SKELETON_BINARY_READ_SKELETON_DATA_FILE spSkeletonBinary_readSkeletonDataFile
+    #define SKELETON_BINARY_ERROR(b) ((b)->error)
+    #define SKELETON_JSON_CREATE spSkeletonJson_create
+    #define SKELETON_JSON_DISPOSE spSkeletonJson_dispose
+    #define SKELETON_JSON_READ_SKELETON_DATA spSkeletonJson_readSkeletonData
+    #define SKELETON_JSON_ERROR(j) ((j)->error)
     #define ATLAS_DISPOSE spAtlas_dispose
 
     #if RUNTIME_AT_LEAST(4, 2)

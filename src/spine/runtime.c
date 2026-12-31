@@ -24,6 +24,7 @@ typedef struct {
 typedef struct {
     SpineAtlas* atlas;
     SpineSkeletonBinary* binary;
+    SpineSkeletonJson* json;
     SpineSkeletonData* data;
 } SkeletonAsset;
 
@@ -44,14 +45,12 @@ static SpineAtlas* load_atlas(const char* path) {
     if (file_read_all(path, &contents, &size) != 0) {
         return nullptr;
     }
-    char* text = size <= INT_MAX ? realloc(contents, size + 1) : nullptr;
-    if (!text) {
+    if (size > INT_MAX) {
         free(contents);
         return nullptr;
     }
-    text[size] = '\0';
-    spine_atlas_result result = spine_atlas_load(text);
-    free(text);
+    spine_atlas_result result = spine_atlas_load(contents);
+    free(contents);
     SpineAtlas* atlas = spine_atlas_result_get_atlas(result);
     spine_atlas_result_dispose(result);
     return atlas;
@@ -127,41 +126,77 @@ static void show_skin(SpineSkeletonData* data, SpineSkin* skin, DisplayTree* tre
 }
 
 static void free_asset(SkeletonAsset* asset) {
-    SKELETON_DATA_DISPOSE(asset->data);
-    SKELETON_BINARY_DISPOSE(asset->binary);
+    if (asset->data) {
+        SKELETON_DATA_DISPOSE(asset->data);
+    }
+
+    if (asset->binary) {
+        SKELETON_BINARY_DISPOSE(asset->binary);
+    }
+
+    if (asset->json) {
+        SKELETON_JSON_DISPOSE(asset->json);
+    }
+
     ATLAS_DISPOSE(asset->atlas);
 }
 
+static void log_load_error(const char* path, const char* error) {
+    ZF_LOGE("Spine-c could not load skeleton: %s: %s", path, error == NULL ? "<none>" : error);
+}
+
+static SpineSkeletonData* read_binary(SkeletonAsset* asset, const char* path) {
+    asset->binary = SKELETON_BINARY_CREATE(asset->atlas);
+    if (asset->binary == NULL) {
+        ZF_LOGE("Spine-c could not create binary loader.");
+        return NULL;
+    }
+
+    SpineSkeletonData* data = SKELETON_BINARY_READ_SKELETON_DATA_FILE(asset->binary, path);
+    if (data == NULL) {
+        log_load_error(path, SKELETON_BINARY_ERROR(asset->binary));
+    }
+    return data;
+}
+
+static SpineSkeletonData* read_json(SkeletonAsset* asset, const char* path) {
+    asset->json = SKELETON_JSON_CREATE(asset->atlas);
+    if (asset->json == NULL) {
+        ZF_LOGE("Spine-c could not create JSON loader.");
+        return NULL;
+    }
+
+    void* contents = nullptr;
+    size_t size;
+    if (file_read_all(path, &contents, &size) != 0) {
+        ZF_LOGE("Could not read JSON skeleton: %s", path);
+        return nullptr;
+    }
+
+    const char* text = file_skip_utf8_bom(contents, &size);
+    SpineSkeletonData* data = SKELETON_JSON_READ_SKELETON_DATA(asset->json, text);
+    free(contents);
+
+    if (data == NULL) {
+        log_load_error(path, SKELETON_JSON_ERROR(asset->json));
+    }
+
+    return data;
+}
+
 static SpineSkeletonData* load_asset(const SpineFiles* files, SkeletonAsset* out) {
-    SpineAtlas* atlas = load_atlas(files->atlas);
-    if (atlas == NULL) {
+    *out = (SkeletonAsset){.atlas = load_atlas(files->atlas)};
+    if (out->atlas == NULL) {
         ZF_LOGE("Spine-c could not load atlas: %s", files->atlas);
         return NULL;
     }
 
-    SpineSkeletonBinary* binary = SKELETON_BINARY_CREATE(atlas);
-    if (binary == NULL) {
-        ZF_LOGE("Spine-c could not create binary loader.");
-        ATLAS_DISPOSE(atlas);
-        return NULL;
+    out->data = files->json ? read_json(out, files->skeleton) : read_binary(out, files->skeleton);
+    if (out->data == NULL) {
+        free_asset(out);
     }
 
-    SpineSkeletonData* data = SKELETON_BINARY_READ_SKELETON_DATA_FILE(binary, files->skeleton);
-    if (data == NULL) {
-#if RUNTIME_AT_LEAST(4, 3)
-        const char* error = spine_skeleton_binary_get_error(binary);
-#else
-        const char* error = binary->error;
-#endif
-        ZF_LOGE("Spine-c could not load skeleton: %s: %s", files->skeleton,
-                error == NULL ? "<none>" : error);
-        SKELETON_BINARY_DISPOSE(binary);
-        ATLAS_DISPOSE(atlas);
-        return NULL;
-    }
-
-    *out = (SkeletonAsset){.atlas = atlas, .binary = binary, .data = data};
-    return data;
+    return out->data;
 }
 
 static int inspect(const SpineFiles* files) {

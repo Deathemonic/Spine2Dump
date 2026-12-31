@@ -20,5 +20,6 @@ int assets_scan(const char* input_dir, AssetBundle* bundle);
 
 const char* assets_atlas(const AssetBundle* bundle, const char* skeleton);
 const char* assets_relative(const StringList* skeletons, const char* skeleton, const char* root);
+size_t assets_stem_length(const char* skeleton);
 
 #endif

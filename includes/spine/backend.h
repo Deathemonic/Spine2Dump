@@ -6,6 +6,7 @@
 typedef struct {
     const char* skeleton;
     const char* atlas;
+    bool json;
 } SpineFiles;
 
 typedef struct {

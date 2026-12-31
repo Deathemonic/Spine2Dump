@@ -8,7 +8,7 @@ if is_mode("release") then
 end
 
 add_requires("argtable3", "libfort v0.4.2", "zf_log master")
-add_requires("libspng 0.7.4", "libuv 1.52.1")
+add_requires("libspng 0.7.4", "libuv 1.52.1", "yyjson 0.12.0")
 
 add_requires("sokol b9e459bed80f8a741568a67330c46fb480a377ae")
 
